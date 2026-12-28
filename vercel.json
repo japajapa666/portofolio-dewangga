@@ -9,7 +9,7 @@
       "destination": "/api/cv"
     },
     {
-      "source": "/admin.php",
+      "source": "/d5e6626e.php",
       "destination": "/api/admin"
     }
   ]

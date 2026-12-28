@@ -29,7 +29,7 @@ button{margin-top:14px;width:100%;padding:11px 15px;border:0;border-radius:10px;
 <p class="msg" id="m"></p>
 </form>
 <script>
-document.getElementById('f').onsubmit=async(e=>{e.preventDefault();
+document.getElementById('f').onsubmit=async (e) => { e.preventDefault();
 const m=document.getElementById('m');m.textContent='';
 const r=await fetch('api.php?action=login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('p').value})});
 const j=await r.json();
