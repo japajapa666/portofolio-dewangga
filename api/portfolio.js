@@ -97,9 +97,6 @@ export default async function handler(req, res) {
 
   const url = new URL(req.url, 'http://localhost');
   const action = url.searchParams.get('action') || '';
-  if (action === 'envcheck') {
-    return send(res, { ok: true, env: Object.keys(process.env).filter((k) => /KV|UPSTASH|REDIS/i.test(k)).sort() });
-  }
   const method = req.method || 'GET';
   const bodyText = method === 'POST' ? await readBody(req) : '';
   const body = bodyText ? parseJson(bodyText) : null;
