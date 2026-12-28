@@ -5,12 +5,12 @@
       "destination": "/api/portfolio"
     },
     {
-      "source": "/admin.php",
-      "destination": "/admin.html"
-    },
-    {
       "source": "/cv-modern.php",
       "destination": "/api/cv"
+    },
+    {
+      "source": "/admin.php",
+      "destination": "/api/admin"
     }
   ]
 }

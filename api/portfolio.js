@@ -1,10 +1,9 @@
-// Serverless port of api.php. Storage = Upstash Redis REST (env from Vercel KV / Upstash integration).
+// Portfolio API on Vercel serverless. Storage = Upstash Redis REST (Vercel KV env).
 import crypto from 'node:crypto';
-
-const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
-const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
-const ADMIN_PASSWORD = process.env.PORTFOLIO_ADMIN_PASSWORD || 'admin123';
-const SECRET = process.env.PORTFOLIO_SESSION_SECRET || crypto.createHash('sha256').update('pf-session:' + ADMIN_PASSWORD).digest('hex');
+import {
+  redis, getJson, setJson, verifySync, hashPassword, getStoredPassword,
+  isAdmin, makeToken, cookieHeader
+} from '../lib/auth.js';
 
 const DEFAULTS = {
   name: 'Nama Kamu',
@@ -18,24 +17,6 @@ const DEFAULTS = {
 const K_PORTFOLIO = 'pf:portfolio';
 const K_MESSAGES = 'pf:messages';
 const K_VISITS = 'pf:visits';
-
-async function redis(cmd) {
-  if (!REDIS_URL || !REDIS_TOKEN) throw new Error('Storage belum dikonfigurasi (UPSTASH/KV env kosong).');
-  const res = await fetch(REDIS_URL, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${REDIS_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(cmd)
-  });
-  if (!res.ok) throw new Error('Redis error ' + res.status);
-  const data = await res.json();
-  return data.result;
-}
-const getJson = async (key, fallback) => {
-  const raw = await redis(['GET', key]);
-  if (!raw) return fallback;
-  try { const v = JSON.parse(raw); return v ?? fallback; } catch { return fallback; }
-};
-const setJson = (key, value) => redis(['SET', key, JSON.stringify(value)]);
 
 function isoJakarta(d = new Date()) {
   const t = new Date(d.getTime() + 7 * 3600 * 1000);
@@ -57,30 +38,6 @@ function readBody(req) {
   });
 }
 function parseJson(text) { try { return JSON.parse(text); } catch { return null; } }
-
-function cookies(req) {
-  const out = {};
-  for (const part of String(req.headers.cookie || '').split(';')) {
-    const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
-  }
-  return out;
-}
-function sign(exp) { return crypto.createHmac('sha256', SECRET).update(String(exp)).digest('hex').slice(0, 32); }
-function makeToken() {
-  const exp = Date.now() + 7 * 24 * 3600 * 1000;
-  return `${exp}.${sign(exp)}`;
-}
-function isAdmin(req) {
-  const token = cookies(req).pf_admin;
-  if (!token) return false;
-  const [exp, sig] = token.split('.');
-  if (!exp || !sig || Number(exp) < Date.now()) return false;
-  return sig === sign(exp);
-}
-function cookieHeader(token, maxAge) {
-  return `pf_admin=${token}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${maxAge}`;
-}
 
 function clientIp(req) { return (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown'; }
 function ipHash(req) { return crypto.createHash('sha256').update(clientIp(req) + 'portofolio').digest('hex'); }
@@ -155,7 +112,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'messages') {
-      if (!isAdmin(req)) return send(res, { ok: false, message: 'Login admin diperlukan.' }, 401);
+      if (!(await isAdmin(req))) return send(res, { ok: false, message: 'Login admin diperlukan.' }, 401);
       const messages = (await getJson(K_MESSAGES, [])).slice().reverse().slice(0, 100).map((m) => ({
         name: m.name || 'Anonymous', email: m.email || '', message: m.message || '', created_at: m.created_at || ''
       }));
@@ -163,7 +120,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'stats') {
-      if (!isAdmin(req)) return send(res, { ok: false, message: 'Login admin diperlukan.' }, 401);
+      if (!(await isAdmin(req))) return send(res, { ok: false, message: 'Login admin diperlukan.' }, 401);
       const visits = (await getJson(K_VISITS, [])).slice().reverse();
       const by_page = {};
       let totalDuration = 0;
@@ -175,13 +132,30 @@ export default async function handler(req, res) {
       });
     }
 
-    if (action === 'me') return send(res, { ok: true, authenticated: isAdmin(req) });
+    if (action === 'me') return send(res, { ok: true, authenticated: await isAdmin(req) });
 
     if (action === 'login') {
+      const ip = clientIp(req);
+      const fails = parseInt((await redis(['GET', 'pf:login_fail:' + ip])) || '0', 10) || 0;
+      if (fails >= 8) return send(res, { ok: false, message: 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.' }, 429);
       const password = body && typeof body === 'object' ? String(body.password ?? '') : '';
-      const a = Buffer.from(password), b = Buffer.from(ADMIN_PASSWORD);
-      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return send(res, { ok: false, message: 'Password admin salah.' }, 401);
-      return send(res, { ok: true, message: 'Login admin berhasil.' }, 200, { 'Set-Cookie': cookieHeader(makeToken(), 7 * 24 * 3600) });
+      if (!(await verifySync(password))) {
+        await redis(['INCR', 'pf:login_fail:' + ip]);
+        await redis(['EXPIRE', 'pf:login_fail:' + ip, 900]);
+        return send(res, { ok: false, message: 'Password admin salah.' }, 401);
+      }
+      await redis(['DEL', 'pf:login_fail:' + ip]);
+      return send(res, { ok: true, message: 'Login admin berhasil.' }, 200, { 'Set-Cookie': cookieHeader(await makeToken(), 7 * 24 * 3600) });
+    }
+
+    if (action === 'password') {
+      if (!(await isAdmin(req))) return send(res, { ok: false, message: 'Login admin diperlukan.' }, 401);
+      const next = body && typeof body === 'object' ? String(body.new_password ?? '') : '';
+      if (next.length < 8) return send(res, { ok: false, message: 'Password baru minimal 8 karakter.' }, 422);
+      if (!(await verifySync(String(body.current_password ?? '')))) return send(res, { ok: false, message: 'Password lama salah.' }, 401);
+      await redis(['SET', 'pf:admin_pass', hashPassword(next)]);
+      await redis(['DEL', 'pf:sess']);
+      return send(res, { ok: true, message: 'Password admin diperbarui. Silakan login ulang.' }, 200, { 'Set-Cookie': cookieHeader('', 0) });
     }
 
     if (action === 'logout') {
@@ -193,7 +167,7 @@ export default async function handler(req, res) {
       return send(res, { ok: true, data: { ...DEFAULTS, ...data } });
     }
 
-    if (!isAdmin(req)) return send(res, { ok: false, message: 'Login admin diperlukan untuk mengubah portfolio.' }, 401);
+    if (!(await isAdmin(req))) return send(res, { ok: false, message: 'Login admin diperlukan untuk mengubah portfolio.' }, 401);
     if (!body || typeof body !== 'object') return send(res, { ok: false, message: 'Payload JSON tidak valid.' }, 400);
     const current = await getJson(K_PORTFOLIO, {});
     const next = { ...DEFAULTS, ...current };
