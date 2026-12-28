@@ -15,6 +15,42 @@ function cleanPdfText(string $value): string {
 function text(float $x, float $y, int $size, string $value, string $font = 'F1', string $color = '0.08 0.16 0.27'): string {
   return "$color rg BT /$font $size Tf 1 0 0 1 $x $y Tm (" . cleanPdfText($value) . ") Tj ET\n";
 }
+function textWidth(string $value, int $size): float {
+  static $w = null;
+  if ($w === null) {
+    $w = [' ' => 278, '.' => 278, ',' => 278, '-' => 333, '/' => 278, '&' => 667, "'" => 191, '(' => 333, ')' => 333, ':' => 278];
+    foreach (range('a', 'z') as $ch) $w[$ch] = 500;
+    foreach (range('0', '9') as $ch) $w[$ch] = 556;
+    foreach (range('A', 'Z') as $ch) $w[$ch] = 667;
+    $w = array_merge($w, ['a'=>556,'b'=>556,'c'=>500,'d'=>556,'e'=>556,'f'=>278,'g'=>556,'h'=>556,'i'=>222,'j'=>222,'k'=>500,'l'=>222,'m'=>833,'n'=>556,'o'=>556,'p'=>556,'q'=>556,'r'=>333,'s'=>500,'t'=>278,'u'=>556,'v'=>500,'w'=>722,'x'=>500,'y'=>500,'z'=>500,'J'=>500,'I'=>278,'W'=>944,'M'=>833]);
+  }
+  $sum = 0.0;
+  $len = strlen($value);
+  for ($i = 0; $i < $len; $i++) $sum += $w[$value[$i]] ?? 556;
+  return $sum * $size / 1000;
+}
+function wrapText(string $value, float $maxWidth, int $size): array {
+  $lines = [];
+  $current = '';
+  foreach (explode(' ', $value) as $word) {
+    $candidate = $current === '' ? $word : $current . ' ' . $word;
+    if ($current !== '' && textWidth($candidate, $size) > $maxWidth) {
+      $lines[] = $current;
+      $current = $word;
+    } else {
+      $current = $candidate;
+    }
+  }
+  if ($current !== '') $lines[] = $current;
+  return $lines;
+}
+function paragraph(float $x, float $y, int $size, string $value, float $maxWidth, string $font = 'F1', string $color = '0.08 0.16 0.27', float $leading = 16): string {
+  $out = '';
+  foreach (wrapText($value, $maxWidth, $size) as $i => $line) {
+    $out .= text($x, $y - ($i * $leading), $size, $line, $font, $color);
+  }
+  return $out;
+}
 function line(float $x1, float $y1, float $x2, float $y2): string {
   return "0.82 0.87 0.94 RG 0.7 w $x1 $y1 m $x2 $y2 l S\n";
 }
@@ -25,14 +61,11 @@ $stream .= text(75, 710, 12, $role, 'F1', '0.72 0.82 0.94');
 $stream .= text(75, 674, 9, 'QUALITY ASSURANCE  /  BACKEND  /  CYBERSECURITY', 'F2', '0.74 1 0.18');
 
 $stream .= text(50, 610, 9, 'PROFILE', 'F2', '0.18 0.44 0.88') . line(50, 600, 562, 600);
-$stream .= text(50, 578, 10, 'Software Quality Assurance professional with a foundation');
-$stream .= text(50, 562, 10, 'in backend development and cybersecurity. Focused on');
-$stream .= text(50, 546, 10, 'functional testing, API testing, clear defect reporting,');
-$stream .= text(50, 530, 10, 'and building reliable digital products with teams.');
+$stream .= paragraph(50, 578, 9, 'Software Quality Assurance professional with a foundation in backend development and cybersecurity. Focused on functional testing, API testing, clear defect reporting, and building reliable digital products with teams.', 150, 'F1', '0.08 0.16 0.27', 14);
 
-$stream .= text(50, 490, 9, 'SKILLS AND TOOLS', 'F2', '0.18 0.44 0.88') . line(50, 480, 205, 480);
+$stream .= text(50, 480, 9, 'SKILLS AND TOOLS', 'F2', '0.18 0.44 0.88') . line(50, 470, 205, 470);
 $skills = ['Manual Testing', 'API Testing', 'Test Case Design', 'SDLC', 'Postman', 'Recable', 'Git', 'Automation with Appium', 'Android Studio', 'Backend Development', 'Cybersecurity'];
-$y = 458;
+$y = 448;
 foreach ($skills as $skill) {
   $stream .= "0.18 0.44 0.88 rg 50 " . ($y - 2) . " 4 4 re f\n" . text(62, $y - 1, 9, $skill);
   $y -= 18;
@@ -52,7 +85,7 @@ foreach ($experiences as $experience) {
   $stream .= text(235, $y, 8, $experience[0], 'F2', '0.18 0.44 0.88');
   $stream .= text(235, $y - 17, 11, $experience[1], 'F2');
   $stream .= text(235, $y - 33, 9, $experience[2], 'F1', '0.34 0.43 0.55');
-  $stream .= text(235, $y - 49, 9, $experience[3]);
+  $stream .= paragraph(235, $y - 49, 9, $experience[3], 322, 'F1', '0.08 0.16 0.27', 14);
   $y -= 86;
 }
 $stream .= text(235, 190, 9, 'COMMUNITY AND LEADERSHIP', 'F2', '0.18 0.44 0.88') . line(235, 180, 562, 180);
