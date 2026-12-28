@@ -620,6 +620,7 @@ to {
 <a href="?page=community">Community</a>
 </nav>
 <div class="actions">
+<button class="edit" id="openEditor">Edit portfolio</button>
 <a class="btn" href="?page=contact">Let's talk &#8599;</a>
 </div>
 </div>
@@ -975,11 +976,79 @@ to {
 <span class="mono">QUALITY / CURIOSITY / IMPACT</span>
 </div>
 </footer>
+<div class="modal" id="editor">
+<div class="modal-card">
+<div class="modal-head">
+<h3>Edit portfolio</h3>
+<button class="close" id="closeEditor">&times;</button>
+</div>
+<p class="muted" style="font-size:11px">Perubahan tersimpan di browser ini. Upload foto langsung tampil sebagai avatar.</p>
+<form id="editForm">
+<div class="form">
+<div class="field">
+<label>Nama</label>
+<input name="name">
+</div>
+<div class="field">
+<label>Role</label>
+<input name="role">
+</div>
+<div class="field full">
+<label>Bio hero</label>
+<textarea name="bio">
+</textarea>
+</div>
+<div class="field full">
+<label>Tentang saya</label>
+<textarea name="about">
+</textarea>
+</div>
+<div class="field">
+<label>Email</label>
+<input name="email" type="email">
+</div>
+<div class="field">
+<label>Upload foto</label>
+<input name="photo" type="file" accept="image/*">
+</div>
+<div class="field">
+<label>LinkedIn URL</label>
+<input name="linkedin">
+</div>
+<div class="field">
+<label>GitHub URL</label>
+<input name="github">
+</div>
+<div class="field">
+<label>Instagram URL</label>
+<input name="instagram">
+</div>
+</div>
+<div class="modal-foot">
+<button type="button" class="ghost" id="resetForm">Reset default</button>
+<button class="btn">Simpan perubahan</button>
+</div>
+</form>
+</div>
+</div>
+<div class="modal" id="apprenticeDetails" role="dialog" aria-modal="true" aria-labelledby="apprenticeTitle">
+<div class="modal-card">
+<div class="modal-head">
+<h3 id="apprenticeTitle">Software Quality Assurance</h3>
+<button class="close" id="closeApprenticeDetails" type="button">&times;</button>
+</div>
+<p>Detail project dan data internal dari perusahaan tidak ditampilkan karena bersifat rahasia.</p>
+<p class="muted">Untuk informasi lebih lanjut mengenai peran, ruang lingkup, atau pengalaman apprenticeship, silakan hubungi saya melalui halaman kontak.</p>
+<div class="modal-foot">
+<a class="btn" href="?page=contact">Hubungi saya</a>
+</div>
+</div>
+</div>
+<div class="toast" id="toast">Perubahan tersimpan &#10003;</div>
 <script>
-const def={"name": "Java Dewangga", "role": "Software Quality Assurance", "bio": "Saya software quality assurance yang senang membedah alur, menemukan celah, dan membantu tim mengirim produk digital dengan lebih yakin.", "about": "Berangkat dari dunia backend dan cybersecurity, saya menemukan bahwa produk yang baik bukan cuma soal bisa berjalan-tetapi juga soal dapat dipercaya.", "email": "pengetesants@gmail.com", "linkedin": "https://www.linkedin.com/in/Java-Dewangga", "github": "#", "instagram": "https://www.instagram.com/japjapa666", "photo": "assets/profile-java-cutout-tight.png"};
-let d={...def},q=s=>document.querySelector(s);
-function ini(n){return(n||'AP').split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase()}
-function render(){q('#navName').textContent=d.name;
+const def={name:'Java Dewangga',role:'Software Quality Assurance',bio:'Saya software quality assurance yang senang membedah alur, menemukan celah, dan membantu tim mengirim produk digital dengan lebih yakin.',about:'Berangkat dari dunia backend dan cybersecurity, saya menemukan bahwa produk yang baik bukan cuma soal bisa berjalan-tetapi juga soal dapat dipercaya.',email:'pengetesants@gmail.com',linkedin:'https://www.linkedin.com/in/Java-Dewangga',github:'#',instagram:'https://www.instagram.com/japjapa666',photo:'assets/profile-java-cutout-tight.png'};
+let d={...def},q=s=>document.querySelector(s),f=q('#editForm');
+function ini(n){return(n||'AP').split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase()}function render(){q('#navName').textContent=d.name;
 q('#profileName').textContent=d.name+', S.Kom';
 q('#footerName').textContent=d.name;
 q('#profileRole').textContent=d.role;
@@ -991,7 +1060,30 @@ q('#emailSocialLink').href='mailto:'+d.email;
 ['linkedin','instagram'].forEach(k=>q('#'+k+'Link').href=d[k]||'#');
 q('.avatar b').textContent=ini(d.name);
 if(d.photo){q('#avatar').classList.add('has');
-q('#avatarImg').src=d.photo}else q('#avatar').classList.remove('has')}
+q('#avatarImg').src=d.photo+'?v=2'}else q('#avatar').classList.remove('has')}function fill(){Object.keys(d).forEach(k=>{if(f.elements[k]&&k!=='photo')f.elements[k].value=d[k]})}if(q('#openEditor'))q('#openEditor').onclick=async()=>{let r=await fetch('api.php?action=me'),m=await r.json();
+if(!m.authenticated){let password=prompt('Password admin:');
+if(password===null)return;
+let login=await fetch('api.php?action=login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
+if(!login.ok){alert('Password admin salah.');
+return}}q('#editor').classList.add('open');
+fill()};
+q('#closeEditor').onclick=()=>q('#editor').classList.remove('open');
+q('#editor').onclick=e=>{if(e.target.id==='editor')q('#editor').classList.remove('open')};
+f.onsubmit=e=>{e.preventDefault();
+let x=new FormData(f),n={...d};
+['name','role','bio','about','email','linkedin','github','instagram'].forEach(k=>n[k]=x.get(k));
+let file=x.get('photo'),save=()=>{d=n;
+fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(()=>render());
+q('#editor').classList.remove('open');
+q('#toast').classList.add('show');
+setTimeout(()=>q('#toast').classList.remove('show'),2600)};
+if(file&&file.size){let r=new FileReader;
+r.onload=()=>{n.photo=r.result;
+save()};
+r.readAsDataURL(file)}else save()};
+q('#resetForm').onclick=()=>{fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(def)}).then(()=>{d={...def};
+render();
+fill()})};
 q('#year').textContent=new Date().getFullYear();
 const view=new URLSearchParams(location.search).get('page')||'home';
 document.querySelectorAll('main>section').forEach(s=>s.style.display=s.id===view?'block':'none');
@@ -1001,15 +1093,20 @@ document.querySelectorAll('.navlinks a').forEach(a=>{if(a.href.includes('page='+
 const activeNav=document.querySelector('.navlinks a.active');
 if(activeNav)setTimeout(()=>activeNav.scrollIntoView({behavior:'auto',block:'nearest',inline:'center'}),0);
 render();
+const visitStarted=Math.floor(Date.now()/1000);
+let visitSent=false;
+function sendVisit(){if(visitSent)return;
+visitSent=true;
+const payload=JSON.stringify({page:view,started_at:visitStarted,duration_seconds:Math.floor(Date.now()/1000)-visitStarted,screen:screen.width+'x'+screen.height,language:navigator.language});
+if(navigator.sendBeacon)navigator.sendBeacon('api.php?action=visit',new Blob([payload],{type:'application/json'}));
+else fetch('api.php?action=visit',{method:'POST',headers:{'Content-Type':'application/json'},body:payload,keepalive:true})}window.addEventListener('pagehide',sendVisit);
+window.addEventListener('beforeunload',sendVisit);
 let apprenticeModal=q('#apprenticeDetails');
 if(q('#openApprenticeDetails'))q('#openApprenticeDetails').onclick=()=>apprenticeModal.classList.add('open');
 if(q('#closeApprenticeDetails'))q('#closeApprenticeDetails').onclick=()=>apprenticeModal.classList.remove('open');
 if(apprenticeModal)apprenticeModal.onclick=e=>{if(e.target===apprenticeModal)apprenticeModal.classList.remove('open')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&apprenticeModal)apprenticeModal.classList.remove('open')});
-if(q('#contactForm'))q('#contactForm').addEventListener('submit',e=>{e.preventDefault();
-let form=e.currentTarget,status=q('#contactStatus'),p=Object.fromEntries(new FormData(form).entries());
-status.textContent='Membuka aplikasi email...';
-location.href='mailto:'+d.email+'?subject='+encodeURIComponent('Pesan dari '+(p.name||'pengunjung portofolio'))+'&body='+encodeURIComponent((p.message||'')+'\n\nDari: '+p.name+' <'+(p.email||'')+'>')});
+if(q('#contactForm'))q('#contactForm').addEventListener('submit',async e=>{e.preventDefault();let form=e.currentTarget,status=q('#contactStatus'),payload=Object.fromEntries(new FormData(form).entries());status.textContent='Mengirim pesan...';let response=await fetch('api.php?action=contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});let result=await response.json();status.textContent=result.message||'Pesan selesai diproses.';if(result.ok)form.reset()});
 let glowX=innerWidth/2,glowY=innerHeight/2,targetGlowX=glowX,targetGlowY=glowY;
 document.addEventListener('pointermove',e=>{targetGlowX=e.clientX;
 targetGlowY=e.clientY});
@@ -1018,6 +1115,9 @@ glowY+=(targetGlowY-glowY)*.075;
 document.body.style.setProperty('--mx',glowX+'px');
 document.body.style.setProperty('--my',glowY+'px');
 requestAnimationFrame(chaseGlow)}chaseGlow();
+fetch('api.php?ts='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(x=>{if(x.ok){d={...def,...x.data};
+render();
+}}).catch(()=>{});
 </script>
 </body>
 </html>
